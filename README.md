@@ -1,245 +1,622 @@
-# PROJET-ERA-TER
-PLATEFORME e-COMMERCE D'OEUVRES D'ART MULTI UTILISATEURS
-        
-                                            Jean Philippe Ayangma Messina
+# MESSINA GALLERY — PROJET ERA-TER
 
- LIVRABLE 1			
-RAPPORT DE PROJET ERA-TER
+Piattaforma web multi-utente dedicata all'arte.
 
-   Lot1 — Compréhension, installation et documentation  							                             
-                                                                    
-a. Fournir une procédure d'installation reproductible		
-b. Documenter les variables d'environnement nécessaires, sans publier de secrets.														
-c. Produire un schéma d'architecture frontend, backend,       base de données et services externes. 
+Gli artisti possono pubblicare e gestire le proprie opere, mentre visitatori e collezionisti possono scoprire artisti, consultare il catalogo, acquistare opere e verificare certificati digitali.
 
-d. Documenter le parcours des données d'au moins trois fonctionnalités 
-    
-INTRODUCTION
-MESSINA GALLERY est une application web de galerie d'art développée . Elle est une plateforme dans laquelle des artistes peuvent publier et gérer leurs œuvres, tandis que les visiteurs et les collectionneurs peuvent découvrir les artistes, consulter les œuvres et effectuer des achats. Elle est également consacrée à l'authenticité des œuvres. L'application contient actuellement des mécanismes de détection d'images identiques ou visuellement proches, un système de certificat numérique et une partie blockchain en cours de finalisation pour la certification NFT.
-Nous partons de cette plateforme web comme étant une base afin d’apporter de nouvelles fonctionnalités au projet. Et donner des comptes rendues pour nos livrables.
-1.SYSTÈME DE LA PLATEFORME 
-a.	BASE DE LA PLATEFORME	
+La piattaforma integra anche un sistema di controllo dell'autenticità delle immagini:
 
-Tout d’abord, il est important de savoir que le projet est constitué de trois grandes parties majeures. Le frontend – le backend – la base de donnée.
+- rilevamento di copie identiche tramite **SHA-256**;
+- rilevamento di immagini visivamente simili tramite **CLIP + similarità coseno**;
+- certificato digitale con identificativo, impronta, QR code e pagina pubblica di verifica;
+- integrazione **NFT su Ethereum Sepolia** in fase di completamento.
 
+**Autore:** Jean Philippe Ayangma Messina
+
+---
+
+## Indice
+
+1. [Panoramica](#1-panoramica)
+2. [Documentazione tecnica](#2-documentazione-tecnica)
+3. [Ruoli e funzionalità](#3-ruoli-e-funzionalità)
+4. [Architettura del sistema](#4-architettura-del-sistema)
+5. [Stack tecnico](#5-stack-tecnico)
+6. [Struttura del repository](#6-struttura-del-repository)
+7. [MongoDB](#7-mongodb)
+8. [Installazione](#8-installazione)
+9. [Primo utilizzo](#9-primo-utilizzo)
+10. [Comandi disponibili](#10-comandi-disponibili)
+11. [API](#11-api)
+12. [Modelli dati](#12-modelli-dati)
+13. [Autenticità delle opere](#13-autenticità-delle-opere)
+14. [Test](#14-test)
+15. [Sicurezza](#15-sicurezza)
+16. [Risoluzione dei problemi](#16-risoluzione-dei-problemi)
+17. [Stato di avanzamento](#17-stato-di-avanzamento)
+
+---
+
+## 1. Panoramica
+
+Messina Gallery è una piattaforma web pensata per mettere in relazione:
+
+- **visitatori**;
+- **collezionisti**;
+- **artisti**;
+- **amministratori**.
+
+L'obiettivo è offrire uno spazio unico per:
+
+- presentare opere d'arte;
+- gestire profili artista;
+- acquistare opere;
+- creare collezioni;
+- gestire ordini;
+- controllare l'autenticità visiva delle immagini;
+- generare certificati digitali;
+- preparare una futura certificazione tramite blockchain e NFT.
+
+---
+
+## 2. Documentazione tecnica
+
+| Documento | Contenuto |
+|---|---|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architettura del sistema, componenti e Deployment Diagram |
+| [DATA_FLOWS.md](docs/DATA_FLOWS.md) | Flussi dati: account, pubblicazione opera, certificato |
+| [ENVIRONMENT.md](docs/ENVIRONMENT.md) | Variabili d'ambiente e configurazione |
+
+---
+
+## 3. Ruoli e funzionalità
+
+Il ruolo dell'utente è salvato nel campo `role`.
+
+Valori principali:
+
+```text
+user
+artist
+admin
+```
+
+| Ruolo | Funzionalità principali | Pagine principali |
+|---|---|---|
+| Visitatore | Consultare home, galleria, catalogo, artisti, collezioni, opere e certificati | `Home`, `Gallery`, `ProductsPage`, `ArtistsPage`, `ArtistProfilePage`, `CollectionsPage`, `ArtworkDetailsPage`, `CertificatePage` |
+| Collezionista (`user`) | Registrazione, login, profilo, carrello, ordini, pagamento, storico ordini, supporto | `RegisterPage`, `LoginPage`, `ProfilePage`, `CartPage`, `CheckoutPage`, `PaymentPage`, `OrdersPage` |
+| Artista (`artist`) | Tutto ciò che fa il collezionista + gestione opere, collezioni, certificati, vendite | `ArtistStudioPage`, `ArtistSalesPage` |
+| Amministratore (`admin`) | Dashboard, analytics, gestione utenti, artisti, opere, ordini e supporto | `AdminDashboardPage`, `AdminUsersPage`, `AdminArtistsPage`, `AdminArtworksPage`, `AdminOrdersPage`, `AdminSupportPage` |
+
+---
+
+## 4. Architettura del sistema
+
+```mermaid
+flowchart TD
+    U[Utente] --> F[Frontend React / Vite]
+    F -->|HTTP + Axios + JWT| B[Backend Node.js / Express]
+    B -->|Mongoose| M[(MongoDB)]
+    B --> I[Storage immagini]
+    B --> C[Servizi certificati / QR]
+    B --> A[Controllo immagini SHA-256 + CLIP]
+    B --> E[Ethereum Sepolia]
+```
+
+```mermaid
+sequenceDiagram
+    participant U as Utente
+    participant F as Frontend
+    participant B as Backend
+    participant D as MongoDB
+
+    U->>F: Interazione con l'interfaccia
+    F->>B: Richiesta HTTP + JWT
+    B->>D: Lettura / scrittura dati
+    D-->>B: Risultato
+    B-->>F: Risposta JSON
+    F-->>U: Aggiornamento interfaccia
+```
+
+Il frontend **non comunica mai direttamente con MongoDB**.
+
+---
+
+## 5. Stack tecnico
+
+| Livello | Tecnologie |
+|---|---|
+| Frontend | React, Vite, Tailwind CSS, React Router, Axios, ethers, `@react-three/fiber` |
+| Backend | Node.js, Express 5, Mongoose, JWT, bcryptjs, multer, Nodemailer |
+| AI / Vision | `@huggingface/transformers`, CLIP |
+| Database | MongoDB |
+| Blockchain | Ethereum Sepolia, Solidity, Hardhat |
+| Certificati | QR Code, hashing |
+| Servizi esterni | Gmail SMTP, Hugging Face, RPC Sepolia |
+| Futuro | Pinata / IPFS |
+
+---
+
+## 6. Struttura del repository
+
+```text
 PROJET-ERA-TER/
-│
 ├── frontend/
-│   └── interface React
+│   ├── src/
+│   │   ├── pages/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── services/
+│   │   ├── api.js
+│   │   └── App.jsx
+│   └── .env.example
 │
 ├── backend/
-│   └── API Node.js / Express
+│   ├── server.js
+│   ├── config/
+│   ├── routes/
+│   ├── middleware/
+│   ├── models/
+│   ├── services/
+│   ├── utils/
+│   ├── scripts/
+│   ├── tests/
+│   ├── blockchain/
+│   ├── uploads/
+│   └── .env.example
 │
-├── .gitignore
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DATA_FLOWS.md
+│   └── ENVIRONMENT.md
+│
 └── README.md
-Le frontend et le backend fonctionnent séparément mais communiquent entre eux avec des requêtes http avec Axios (client http) qui crée et configure une communication avec l’api de la plateforme .												Tout en sachant que Axios est une extension de la librerie javascript utilisé dans le frontend pour envoyer des messages au backend .							Considérant l’Api est la porte d’entrée du backend qui reçoit les requêtes d’axios e restitues les informantions demandéescomme les produits, noms d’artistes, ou certaines données d’utilisateurs.									Le fonctionnement général est le suivant :
-Utilisateur
-    |
-Frontend React / Vite
-    |
-    | requêtes HTTP avec Axios
-    v
-Backend Node.js / Express
-    |
-    |( Mongoose, librerie pour node.js qui sert à definir une structure ou
-    V  		une interface avec la base de données	)	           MongoDB QUI EST LA BASE DE DONNÉE
-Le backend communique également avec certains services externes lorsque cela est nécessaire, notamment Ethereum Sepolia pour le paiement en cryptomonnaie et nft pour associer une œuvre à une preuve numérique unique enregistrée sur la blockchain(smart contract).
-a.1 Rôle du frontend
-Le dossier frontend contient l'interface visible par l'utilisateur, cad toutes les pages.
-Il est développé principalement avec : React; Vite ; Axios.	Le frontend gère notamment :
-•	les différentes pages de l'application ;
-•	la navigation ;
-•	les formulaires d’iscrizione;
-•	l'affichage des œuvres et des artistes ;
-•	le panier ;
-•	les espaces utilisateur, artiste et administrateur.
-Le frontend ne communique pas directement avec la base donnée MongoDB.Lorsqu'il a besoin de données, il envoie une requête au backend.
-a. 2 Rôle du backend
-Le dossier backend contient la partie serveur de l'application.Il est développé avec Node.js et Express.       
-Express de node.js permet de gerer les routes, ecouter les requetes (http), envoyer des réponses, utiliser des fonctions intermédiaires pour les login et lectures des formulaires.
-Le backend a plusieurs responsabilités :
-•	recevoir les requêtes provenant du frontend ;
-•	authentifier les utilisateurs ;
-•	vérifier leurs rôles et leurs autorisations ;
-•	accéder à MongoDB ;
-•	gérer les œuvres, collections et commandes ;
-•	gérer les fichiers envoyés par les artistes ;
-•	effectuer les traitements liés à l'authenticité des images ;
-•	communiquer avec certains services blockchain et IPFS
-IPFS(e un sistema di archiviazione decentralizzato progettato per memorizzare e condividere file.)
-Le backend est organisé en plusieurs dossiers.
-backend/
-│
-├── config/
-├── middleware/
-├── models/
-├── routes/
-├── services/
-├── scripts/
-├── tests/
-├── blockchain/
-└── server.js
-models/Les modèles décrivent les données enregistrées dans MongoDB.
-Exemples : User, Artwork, Collection, Order, LoginEvent, SupportRequest, routes/
-Les routes définissent les différentes API proposées par le backend.  Par exemple, une route peut recevoir une demande du frontend pour récupérer une œuvre ou enregistrer une commande.
-middleware/ Les middlewares effectuent des contrôles avant d'autoriser l'exécution d'une route.ls ; Notamment utilisés pour :
-vérifier un JWT ;  vérifier le rôle d'un utilisateur ; contrôler une image envoyée ;détecter certaines duplications.
-services/Les services regroupent des traitements techniques réutilisables.
-Le projet contient notamment des services pour :
-•	SHA-256 ;
-•	comparaison visuelle ;
-•	certificats ;
-•	blockchain ;
-•	NFT ;
-•	IPFS système de cryptage de donnée
-•	génération de QR code.
-tests/Ce dossier regroupe les tests automatisés du backend.
-La partie tests est actuellement en cours de renforcement dans le cadre du projet.
-blockchain/ Ce dossier contient notamment le smart contract Solidity et les scripts utilisés pour la partie NFT. Qui est encore a rendre opérationnel.
+```
 
-b.	REPRODUCTION & INSTALLATION	
-Avant de lancer le projet, Node.js permet d’exécuter le backend  JavaScript et les outils du projet. npm sert à installer les dépendances déclarées dans les fichiers packagejson.
- Les outils suivants doivent être installés :
-Git ;Node.js ; MongoDB doivent etre installer dans ta machine, et ton terminal te servira à lancer\ démarrer  les commandent. 
-Pour vérifier Node.js et npm :node –version, npm –version, Pour vérifier Git :git --version
-Pour une utilisation locale, MongoDB doit également être disponible et démarré.
+---
 
-b. 1 Récupérer le projet
-Cloner le dépôt GitHub :
+## 7. MongoDB
+
+MongoDB viene utilizzato come database documentale.
+
+Il backend usa **Mongoose** per definire la struttura dei dati.
+
+### Database
+
+```text
+messina_gallery
+```
+
+### Collezioni principali
+
+```text
+users
+artworks
+collections
+orders
+loginevents
+supportrequests
+```
+
+```mermaid
+flowchart LR
+    F[Frontend] --> B[Backend Express]
+    B --> U[(users)]
+    B --> A[(artworks)]
+    B --> O[(orders)]
+    B --> C[(collections)]
+    B --> L[(loginevents)]
+    B --> S[(supportrequests)]
+```
+
+Nel file `backend/.env`:
+
+```env
+MONGO_URI=mongodb://127.0.0.1:27017/messina_gallery
+```
+
+Verifica:
+
+```bash
+mongosh
+```
+
+```javascript
+use messina_gallery
+show collections
+db.users.find().pretty()
+```
+
+---
+
+## 8. Installazione
+
+### Prerequisiti
+
+| Strumento | Requisito |
+|---|---|
+| Git | versione recente |
+| Node.js | 18 o superiore |
+| npm | incluso con Node |
+| MongoDB | Community Edition |
+| Internet | necessario al primo download del modello CLIP |
+
+### Clonare il progetto
+
+```bash
 git clone https://github.com/jp-2902/PROJET-ERA-TER.git
-Entrer ensuite dans le dossier : cd PROJET-ERA-TER
-b. 2 Installer le backend
-Depuis la racine du projet :    cd backend											npm install
-La commande npm install installe les dépendances déclarées dans le fichier backend/package.json.
-Le dossier node_modules n'est volontairement pas stocké sur GitHub parce qu’il pesait beaucoup. Il est recréé localement grâce à cette commande.
-b. 3 Configurer le backend
-Ici, volontairement recopier le fichier .env en supprimant mes codes secrets et sensibles.                
-Un fichier d'exemple est fourni comme exemple :  backend/.env.example  
-Créer le fichier local :  cp .env.example .env
-Puis remplis les valeurs des variables. Les principales variables sont :
-PORT
-FRONTEND_URL
-MONGO_URI
-JWT_SECRET
-EMAIL_USER
-EMAIL_PASSWORD
-SEPOLIA_RPC_URL
-NFT_CONTRACT_ADDRESS
-NFT_SIGNER_PRIVATE_KEY
-PINATA_JWT
-TEST_API_URL.
+cd PROJET-ERA-TER
+```
 
-b. 4 Base de données MongoDB
-Le backend utilise MongoDB avec Mongoose.
-La variable : MONGO_URI  indique au backend l'adresse de la base de données à utiliser. Tu devra utiliser une version de MongoDB community qui est compatible avec la version de ta machine. Pour mon macbook j’ai dabord due m’inscrire à la communauté puis installer en ligne MongoDB pour mac version ios.
-Pour démarré MongoDB :
+### Avviare MongoDB
+
+macOS:
+
+```bash
 brew services start mongodb-community
-La commande exacte peut varier selon la version de MongoDB installée sur la machine.
+```
 
-b. 5 Lancer le backend
-Dans ma configuration locale, le backend utilise le port 5001 :http://localhost:5001
-Le port peut être modifié, du fichier .env. dans la variable PORT; donc tu peux le modifier.
-Dans le dossier backend/ :
+Linux:
+
+```bash
+sudo systemctl start mongod
+```
+
+Windows: avviare il servizio `MongoDB Server`.
+
+### Backend
+
+```bash
+cd backend
+npm install
+cp .env.example .env
+```
+
+Configurazione minima:
+
+```env
+PORT=5001
+FRONTEND_URL=http://localhost:5173
+MONGO_URI=mongodb://127.0.0.1:27017/messina_gallery
+JWT_SECRET=<stringa_segreta>
+```
+
+Generare `JWT_SECRET`:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Avviare:
+
+```bash
 npm run dev
-Cette commande démarre le serveur Express en mode développement.
+```
 
-b. 6 Installer le frontend
-Maintenant on travaille dans  le terminal. Ouvrir un deuxième Terminal.
-Depuis la racine du projet :
+Backend:
+
+```text
+http://localhost:5001
+```
+
+Health check:
+
+```text
+http://localhost:5001/api/health
+```
+
+### Frontend
+
+In un secondo terminale:
+
+```bash
 cd frontend
 npm install
-Comme pour le backend, npm install recrée les dépendances nécessaires à partir du fichier package.json.
+cp .env.example .env
+```
 
-b. 7 Configurer le frontend
-Le fichier : frontend/.env.example , contient la variable utilisée pour indiquer l'adresse du backend.
-Créer le fichier local : cp .env.example .env
-La variable principale est : VITE_API_URL=http://localhost:5001
-Elle permet au frontend de savoir vers quel serveur envoyer les requêtes API.
+Impostare:
 
-b. 8 Lancer le frontend
-Dans le dossier frontend/ : npm run dev
-Vite affiche alors l'adresse locale de l'application.
-Dans ma configuration j’utilise le port 5173 avec  l’addresse,  : http://localhost:5173 
-Cette adresse peut ensuite être ouverte dans le navigateur, en le copiant -collant .
+```env
+VITE_API_URL=http://localhost:5001
+```
 
-Important :  Il est important de savoir que deux terminals devrons êtres ouverts afin de permettre le démarrage du frontend et du backend . Quand ce sera fait, les addresses url locaux seront disponibles :
-Terminal 1
+Avviare:
+
+```bash
+npm run dev
+```
+
+Frontend:
+
+```text
+http://localhost:5173
+```
+
+---
+
+## 9. Primo utilizzo
+
+### Collezionista
+
+Aprire:
+
+```text
+http://localhost:5173/register
+```
+
+Scegliere il ruolo `user`.
+
+### Artista
+
+Scegliere il ruolo `artist`.
+
+Sono richiesti anche:
+
+- nome artista;
+- biografia;
+- specialità;
+- data di nascita;
+- luogo di nascita;
+- foto profilo.
+
+Alla registrazione viene generato un codice simile a:
+
+```text
+MG-ART-A1B2C3
+```
+
+### Amministratore
+
+```bash
 cd backend
-npm run dev
-Il démarre :
-Backend Express
-localhost:5001
-Terminal 2
-cd frontend
-npm run dev
-Il démarre :
-Frontend React
-localhost:5173
-Le frontend affiche l'interface.
-Le backend traite les données et accède à MongoDB.
-Ils communiquent ensemble par HTTP.
-C. Configuration blockchain
-Le projet contient également une partie blockchain située dans : backend/blockchain/ sont implémentation actuelle est partielle, elle n’est pas encore totalement devellopé.
-Un fichier d'exemple est fourni : backend/blockchain/.env.example
-Il contient les variables nécessaires au déploiement du contract sur Sepolia issue du copie existant :
-SEPOLIA_RPC_URL
-DEPLOYER_PRIVATE_KEY
-La clé privée réelle ont été supprimées pour pas etre enregistrées sur Github.
-Cette partie blockchain est nécessaire pour les fonctionnalités liées au déploiement et à la certification NFT.
+node scripts/promoteAdmin.js
+```
 
-d. .Variables sensibles et sécurités 
-Les fichiers .env sont volontairement ignorés par Git. Par ce qu’ils contienent des codes secrets et egalements des indications sensibles .    Par exemple:
+---
+
+## 10. Comandi disponibili
+
+### Backend
+
+| Comando | Funzione |
+|---|---|
+| `npm run dev` | Avvia il backend con nodemon |
+| `npm start` | Avvia il backend senza riavvio automatico |
+| `npm test` | Tutti i test |
+| `npm run test:unit` | Test unitari |
+| `npm run test:integration` | Test di integrazione |
+
+### Frontend
+
+| Comando | Funzione |
+|---|---|
+| `npm run dev` | Avvia Vite |
+| `npm run build` | Build di produzione |
+| `npm run preview` | Anteprima build |
+| `npm run lint` | Controllo ESLint |
+
+### Script backend
+
+| Script | Funzione |
+|---|---|
+| `promoteAdmin.js` | Promuove un utente ad admin |
+| `backfillImageSha256.js` | Genera SHA-256 per opere esistenti |
+| `backfillImageEmbeddings.js` | Genera embedding CLIP |
+| `compareArtworkEmbeddings.js` | Confronta embedding |
+| `createVisualSimilarityTestImages.js` | Genera immagini di test |
+| `testVisualSimilarityTransformations.js` | Verifica similarità dopo trasformazioni |
+
+---
+
+## 11. API
+
+Tutte le API iniziano con `/api`.
+
+Le rotte protette richiedono:
+
+```http
+Authorization: Bearer <token>
+```
+
+| Prefisso | Endpoint principali |
+|---|---|
+| `/api/health` | `GET /` |
+| `/api/auth` | `POST /register`, `POST /login`, `GET /me`, `PUT /profile`, `POST /forgot-password`, `POST /reset-password/:token` |
+| `/api/artworks` | `GET /`, `GET /mine`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, certificati |
+| `/api/orders` | `POST /`, `GET /mine`, `GET /artist-sales`, `GET /:id` |
+| `/api/artists` | `GET /`, `GET /me`, `PUT /me`, `GET /:id` |
+| `/api/collections` | CRUD collezioni e gestione opere |
+| `/api/support` | supporto utente e admin |
+| `/api/admin` | dashboard, analytics, utenti, artisti, opere, ordini |
+
+### API Admin principali
+
+```text
+GET    /api/admin/dashboard
+GET    /api/admin/analytics
+GET    /api/admin/analytics/rankings
+GET    /api/admin/users
+PATCH  /api/admin/users/:id/status
+GET    /api/admin/artists
+PATCH  /api/admin/artists/:id/approval
+GET    /api/admin/artworks
+PATCH  /api/admin/artworks/:id/publication
+PATCH  /api/admin/artworks/:id/certificate/revoke
+GET    /api/admin/orders
+PATCH  /api/admin/orders/:id/status
+PATCH  /api/admin/orders/:id/payment-status
+```
+
+---
+
+## 12. Modelli dati
+
+| Modello | Contenuto |
+|---|---|
+| `User` | Email, password hash, ruolo, profilo, codice artista |
+| `Artwork` | Metadati opera, immagine, SHA-256, embedding CLIP, certificato, artista |
+| `Collection` | Raccolta di opere di un artista |
+| `Order` | Acquirente, opere, stato ordine e pagamento |
+| `LoginEvent` | Registro accessi |
+| `SupportRequest` | Richieste di supporto e risposte |
+
+```mermaid
+erDiagram
+    USER ||--o{ ARTWORK : pubblica
+    USER ||--o{ ORDER : effettua
+    USER ||--o{ LOGIN_EVENT : genera
+    USER ||--o{ COLLECTION : crea
+    COLLECTION }o--o{ ARTWORK : contiene
+    ORDER }o--o{ ARTWORK : contiene
+```
+
+---
+
+## 13. Autenticità delle opere
+
+### SHA-256
+
+```mermaid
+flowchart LR
+    I[Immagine caricata] --> H[SHA-256]
+    H --> C{Hash già presente?}
+    C -->|Sì| R[Rifiuto]
+    C -->|No| V[Controllo CLIP]
+```
+
+### CLIP
+
+```mermaid
+flowchart LR
+    I[Immagine] --> E[Embedding CLIP]
+    E --> S[Similarità coseno]
+    S --> T{Somiglianza >= soglia?}
+    T -->|Sì| R[Rifiuto]
+    T -->|No| A[Opera accettata]
+```
+
+Campi principali:
+
+```text
+imageSha256
+imageEmbedding
+aiAuthenticationCheck
+```
+
+---
+
+## 14. Test
+
+### Test unitari
+
+```bash
+cd backend
+npm run test:unit
+```
+
+File:
+
+```text
+tests/unit/imageAuthentication.test.js
+```
+
+### Test di integrazione
+
+```bash
+npm run test:integration
+```
+
+File:
+
+```text
+tests/integration/api.integration.test.js
+```
+
+---
+
+## 15. Sicurezza
+
+I file `.env` non devono essere caricati su GitHub.
+
+```text
 backend/.env
 frontend/.env
-backend/blockchain/.env       
-À la place, github  contient  juste des exemples qui expliques l’architecture sans pour auteant exposer l’ensemble des mots de passes :
-backend/.env.example
-frontend/.env.example
-backend/blockchain/.env.example
-Cela permet de rendre l'installation compréhensible sans exposer :
-•	les mots de passe ;
-•	les tokens ;
-•	les clés privées ;
-•	les identifiants de services externes.
+backend/blockchain/.env
+```
 
-e. Fonctionnalités principales & limites 
-La plateforme contient notamment :
-•	inscription et connexion ;
-•	gestion de plusieurs rôles ;
-•	profils utilisateurs ;
-•	profils artistes ;
-•	publication et gestion des œuvres ;
-•	collections ;
-•	catalogue ;
-•	panier ;
-•	commandes ;
-•	gestion administrative ;
-•	support ;
-•	paiement de démonstration ;
-•	fonctions liées à Ethereum Sepolia ;
-•	détection d'images strictement identiques avec SHA-256 ;
-•	comparaison visuelle des images ;
-•	certificat numérique.
+Nel repository devono esserci solo file `.env.example`.
 
-   Limites actuelles
-Le projet est encore en développement. Les principaux points qui doivent être renforcés ou finalisés sont actuellement :
-•	l'intégration complète de la certification NFT ;
-•	la gestion des différents états d'une transaction NFT ;
-•	les tests d'autorisation entre plusieurs artistes ;
-•	les tests des principales routes ;
-•	les scénarios d'erreur ;
-•	la documentation technique complète
-•	Egalement le site ne permet pas de detecter une œuvre produite par intelligence artificielle 
+Non versionare mai:
 
-CONCLUSION
-Une documentation complémentaire sera regroupée dans le dossier : docs/
-Elle permettra notamment de détailler :
-•	l'architecture de l'application ;
-•	les principaux composants ;
-•	les flux de données ;
-•	les scénarios de test reproductibles.
+- password;
+- JWT secret;
+- chiavi private;
+- token;
+- chiavi blockchain.
 
+Prima di ogni commit:
 
-  
+```bash
+git status
+```
 
+---
 
+## 16. Risoluzione dei problemi
+
+| Problema | Causa probabile | Soluzione |
+|---|---|---|
+| `VITE_API_URL is missing` | `.env` frontend assente | Creare `.env` da `.env.example` |
+| MongoDB connection error | MongoDB fermo o URI errato | Avviare MongoDB e controllare `MONGO_URI` |
+| `ECONNREFUSED 127.0.0.1:27017` | MongoDB non attivo | Avviare il servizio |
+| `ECONNREFUSED ::1:27017` | uso di `localhost` | usare `127.0.0.1` |
+| `EADDRINUSE` | porta backend occupata | cambiare `PORT` |
+| CORS error | `FRONTEND_URL` errato | correggere URL |
+| Modifiche `.env` non applicate | processo non riavviato | riavviare backend/frontend |
+| Prima analisi CLIP lenta | download modello | attendere il primo download |
+| Email non ricevuta | configurazione SMTP | controllare credenziali Gmail |
+| Pagamento Sepolia fallisce | rete o RPC errati | controllare MetaMask / Sepolia |
+| Immagini mancanti | `uploads/` non versionata | ricaricare le immagini |
+| `npm install` fallisce | Node troppo vecchio | Node 18+ |
+
+---
+
+## 17. Stato di avanzamento
+
+### Funzionante
+
+- registrazione;
+- login;
+- ruoli `user`, `artist`, `admin`;
+- profili utente e artista;
+- pubblicazione e gestione opere;
+- collezioni;
+- catalogo;
+- carrello;
+- ordini;
+- amministrazione;
+- supporto;
+- analytics admin;
+- storico accessi;
+- rilevamento duplicati SHA-256;
+- rilevamento immagini simili CLIP;
+- certificato digitale;
+- QR code;
+- pagina pubblica di verifica;
+- pagamento dimostrativo Sepolia.
+
+### Da completare
+
+- collegamento completo NFT;
+- gestione completa degli stati NFT;
+- collegamento IPFS / Pinata;
+- test E2E più completi;
+- rilevamento di immagini generate da AI;
+- storage immagini esterno per deployment distribuito.
+
+---
+
+## Repository
+
+https://github.com/jp-2902/PROJET-ERA-TER
