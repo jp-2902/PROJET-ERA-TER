@@ -1,5 +1,11 @@
 import "dotenv/config";
 
+const sepoliaRpcUrl =
+  process.env.SEPOLIA_RPC_URL?.trim();
+
+const deployerPrivateKey =
+  process.env.DEPLOYER_PRIVATE_KEY?.trim();
+
 /** @type {import("hardhat/config").HardhatUserConfig} */
 const config = {
   solidity: {
@@ -16,20 +22,20 @@ const config = {
   },
 
   networks: {
-    sepolia: {
-      type: "http",
+    ...(sepoliaRpcUrl
+      ? {
+          sepolia: {
+            type: "http",
+            chainType: "l1",
+            chainId: 11155111,
+            url: sepoliaRpcUrl,
 
-      url:
-        process.env.SEPOLIA_RPC_URL,
-
-      accounts:
-        process.env.DEPLOYER_PRIVATE_KEY
-          ? [
-              process.env
-                .DEPLOYER_PRIVATE_KEY,
-            ]
-          : [],
-    },
+            accounts: deployerPrivateKey
+              ? [deployerPrivateKey]
+              : [],
+          },
+        }
+      : {}),
   },
 };
 
