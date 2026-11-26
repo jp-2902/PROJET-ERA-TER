@@ -2,12 +2,12 @@ const fs = require("fs");
 const path = require("path");
 
 // ============================================================
-// PINATA CONFIG
+// PINATA CONFIGURATION
 // ============================================================
 
 function getPinataConfig() {
   const jwt =
-    process.env.PINATA_JWT;
+    process.env.PINATA_JWT?.trim();
 
   if (!jwt) {
     throw new Error(
@@ -21,7 +21,7 @@ function getPinataConfig() {
 }
 
 // ============================================================
-// NORMALIZE LOCAL ARTWORK IMAGE PATH
+// LOCAL ARTWORK IMAGE
 // ============================================================
 
 function getArtworkImagePath(
@@ -34,10 +34,11 @@ function getArtworkImagePath(
   }
 
   const cleanPath =
-    artworkImage.replace(
-      /^\/+/,
-      ""
-    );
+    String(artworkImage)
+      .replace(
+        /^\/+/,
+        ""
+      );
 
   const fullPath =
     path.join(
@@ -46,9 +47,13 @@ function getArtworkImagePath(
       cleanPath
     );
 
-  if (!fs.existsSync(fullPath)) {
+  if (
+    !fs.existsSync(
+      fullPath
+    )
+  ) {
     throw new Error(
-      "Artwork image file not found."
+      `Artwork image file not found: ${fullPath}`
     );
   }
 
@@ -56,33 +61,64 @@ function getArtworkImagePath(
 }
 
 // ============================================================
-// UPLOAD FILE TO IPFS THROUGH PINATA
+// MIME TYPE
 // ============================================================
 
-async function uploadFileToIPFS(
+function getMimeType(
   filePath
 ) {
+  const extension =
+    path
+      .extname(filePath)
+      .toLowerCase();
+
+  if (
+    extension === ".jpg" ||
+    extension === ".jpeg"
+  ) {
+    return "image/jpeg";
+  }
+
+  if (
+    extension === ".png"
+  ) {
+    return "image/png";
+  }
+
+  if (
+    extension === ".webp"
+  ) {
+    return "image/webp";
+  }
+
+  return "application/octet-stream";
+}
+
+// ============================================================
+// PINATA PUBLIC FILE UPLOAD
+// ============================================================
+
+async function uploadBufferToPinata({
+  buffer,
+  fileName,
+  mimeType,
+}) {
   const {
     jwt,
   } =
     getPinataConfig();
-
-  const fileBuffer =
-    fs.readFileSync(
-      filePath
-    );
-
-  const fileName =
-    path.basename(
-      filePath
-    );
 
   const formData =
     new FormData();
 
   const blob =
     new Blob(
-      [fileBuffer]
+      [buffer],
+      {
+        type:
+          mimeType ||
+          "application/octet-stream",
+      }
     );
 
   formData.append(
@@ -91,11 +127,17 @@ async function uploadFileToIPFS(
     fileName
   );
 
+  formData.append(
+    "network",
+    "public"
+  );
+
   const response =
     await fetch(
       "https://uploads.pinata.cloud/v3/files",
       {
-        method: "POST",
+        method:
+          "POST",
 
         headers: {
           Authorization:
@@ -107,109 +149,151 @@ async function uploadFileToIPFS(
       }
     );
 
-  const data =
-    await response.json();
+  const raw =
+    await response.text();
 
-  if (!response.ok) {
+  let data = null;
+
+  try {
+    data =
+      JSON.parse(raw);
+  } catch {
+    data = {
+      raw,
+    };
+  }
+
+  if (
+    !response.ok
+  ) {
     console.error(
-      "PINATA FILE ERROR:",
+      "PINATA ERROR STATUS:",
+      response.status
+    );
+
+    console.error(
+      "PINATA ERROR RESPONSE:",
       data
     );
 
     throw new Error(
-      "Unable to upload artwork image to IPFS."
+      `Pinata upload failed with HTTP ${response.status}.`
     );
   }
 
   const cid =
-    data?.data?.cid;
+    data?.data?.cid ||
+    data?.cid ||
+    data?.IpfsHash;
 
   if (!cid) {
+    console.error(
+      "PINATA RESPONSE:",
+      data
+    );
+
     throw new Error(
-      "Pinata did not return an IPFS CID for the image."
+      "Pinata upload succeeded but no CID was returned."
     );
   }
 
   return {
     cid,
+
     ipfsURI:
       `ipfs://${cid}`,
   };
 }
 
 // ============================================================
-// UPLOAD JSON METADATA TO IPFS
+// UPLOAD ARTWORK IMAGE
+// ============================================================
+
+async function uploadFileToIPFS(
+  filePath
+) {
+  if (
+    !filePath ||
+    !fs.existsSync(
+      filePath
+    )
+  ) {
+    throw new Error(
+      "File to upload does not exist."
+    );
+  }
+
+  const buffer =
+    fs.readFileSync(
+      filePath
+    );
+
+  const fileName =
+    path.basename(
+      filePath
+    );
+
+  return uploadBufferToPinata({
+    buffer,
+
+    fileName,
+
+    mimeType:
+      getMimeType(
+        filePath
+      ),
+  });
+}
+
+// ============================================================
+// UPLOAD JSON METADATA
 // ============================================================
 
 async function uploadJSONToIPFS(
   metadata
 ) {
-  const {
-    jwt,
-  } =
-    getPinataConfig();
-
-  const response =
-    await fetch(
-      "https://api.pinata.cloud/pinning/pinJSONToIPFS",
-      {
-        method: "POST",
-
-        headers: {
-          Authorization:
-            `Bearer ${jwt}`,
-
-          "Content-Type":
-            "application/json",
-        },
-
-        body:
-          JSON.stringify({
-            pinataMetadata: {
-              name:
-                metadata.name ||
-                "Messina Gallery Artwork",
-            },
-
-            pinataContent:
-              metadata,
-          }),
-      }
-    );
-
-  const data =
-    await response.json();
-
-  if (!response.ok) {
-    console.error(
-      "PINATA JSON ERROR:",
-      data
-    );
-
+  if (
+    !metadata ||
+    typeof metadata !==
+      "object"
+  ) {
     throw new Error(
-      "Unable to upload NFT metadata to IPFS."
+      "NFT metadata is required."
     );
   }
 
-  const cid =
-    data.IpfsHash;
-
-  if (!cid) {
-    throw new Error(
-      "Pinata did not return an IPFS CID for metadata."
+  const buffer =
+    Buffer.from(
+      JSON.stringify(
+        metadata,
+        null,
+        2
+      ),
+      "utf8"
     );
-  }
+
+  const result =
+    await uploadBufferToPinata({
+      buffer,
+
+      fileName:
+        "metadata.json",
+
+      mimeType:
+        "application/json",
+    });
 
   return {
-    cid,
+    cid:
+      result.cid,
 
     metadataURI:
-      `ipfs://${cid}`,
+      result.ipfsURI,
   };
 }
 
 // ============================================================
-// CREATE NFT METADATA
+// BUILD NFT METADATA
 // ============================================================
 
 function buildArtworkMetadata({
@@ -338,7 +422,7 @@ function buildArtworkMetadata({
 }
 
 // ============================================================
-// CREATE AND UPLOAD COMPLETE ARTWORK NFT METADATA
+// COMPLETE NFT METADATA UPLOAD
 // ============================================================
 
 async function createArtworkNFTMetadata({
@@ -365,6 +449,7 @@ async function createArtworkNFTMetadata({
     buildArtworkMetadata({
       artwork,
       artist,
+
       imageURI:
         imageUpload.ipfsURI,
     });
