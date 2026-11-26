@@ -189,6 +189,7 @@ async function certifyArtworkOnChain({
   artworkId,
   artistWallet,
   metadataURI,
+  onSubmitted = null,
 }) {
   if (!artworkId) {
     throw new Error(
@@ -235,6 +236,19 @@ async function certifyArtworkOnChain({
         String(artworkId),
         metadataURI
       );
+
+  if (
+    typeof onSubmitted ===
+    "function"
+  ) {
+    await onSubmitted({
+      transactionHash:
+        transaction.hash,
+
+      artistWallet:
+        normalizedWallet,
+    });
+  }
 
   const receipt =
     await transaction.wait();
