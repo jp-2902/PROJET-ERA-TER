@@ -38,6 +38,17 @@ const {
 } =
   require("../services/qrCodeService");
 
+
+const {
+  createArtworkNFTMetadata,
+} =
+  require("../services/ipfsService");
+
+const {
+  certifyArtworkOnChain,
+} =
+  require("../services/nftService");
+
 const {
   rejectExactDuplicateImage,
 } =
@@ -540,6 +551,436 @@ router.post(
     }
   }
 );
+
+
+// ============================================================
+// ARTIST - CERTIFY ARTWORK AS NFT
+// POST /api/artworks/:id/nft-certification
+// Ethereum Sepolia
+// ============================================================
+
+router.post(
+  "/:id/nft-certification",
+
+  authenticateToken,
+
+  requireRoles(
+    "artist"
+  ),
+
+  async (
+    req,
+    res
+  ) => {
+    let artwork =
+      null;
+
+    try {
+      artwork =
+        await Artwork.findOne({
+          _id:
+            req.params.id,
+
+          artist:
+            req.userId,
+        });
+
+      if (
+        !artwork
+      ) {
+        return res
+          .status(404)
+          .json({
+            success:
+              false,
+
+            message:
+              "Artwork not found or you are not its owner.",
+          });
+      }
+
+      // --------------------------------------------------------
+      // NFT requires an original artwork
+      // --------------------------------------------------------
+
+      if (
+        !artwork.isOriginal
+      ) {
+        return res
+          .status(400)
+          .json({
+            success:
+              false,
+
+            message:
+              "Only original artworks can receive NFT certification.",
+          });
+      }
+
+      // --------------------------------------------------------
+      // Internal certificate must already be valid
+      // --------------------------------------------------------
+
+      if (
+        !isArtworkCertified(
+          artwork
+        )
+      ) {
+        return res
+          .status(409)
+          .json({
+            success:
+              false,
+
+            message:
+              "The artwork must have a valid internal certificate before NFT certification.",
+          });
+      }
+
+      // --------------------------------------------------------
+      // Artist receiving wallet
+      // --------------------------------------------------------
+
+      const artistWallet =
+        String(
+          req.body
+            ?.artistWallet ||
+          ""
+        ).trim();
+
+      if (
+        !artistWallet
+      ) {
+        return res
+          .status(400)
+          .json({
+            success:
+              false,
+
+            message:
+              "Artist wallet address is required.",
+          });
+      }
+
+      // --------------------------------------------------------
+      // Avoid duplicate processing
+      // --------------------------------------------------------
+
+      if (
+        artwork
+          .nftCertification
+          ?.status ===
+        "Pending"
+      ) {
+        return res
+          .status(409)
+          .json({
+            success:
+              false,
+
+            message:
+              "NFT certification is already pending.",
+
+            nftCertification:
+              artwork
+                .nftCertification,
+          });
+      }
+
+      if (
+        artwork
+          .nftCertification
+          ?.status ===
+        "Certified"
+      ) {
+        return res
+          .status(409)
+          .json({
+            success:
+              false,
+
+            message:
+              "This artwork is already NFT certified.",
+
+            nftCertification:
+              artwork
+                .nftCertification,
+          });
+      }
+
+      // --------------------------------------------------------
+      // Load artist
+      // --------------------------------------------------------
+
+      const artist =
+        await User.findById(
+          req.userId
+        ).select(
+          "-password -resetToken -resetTokenExpiration"
+        );
+
+      if (
+        !artist
+      ) {
+        return res
+          .status(404)
+          .json({
+            success:
+              false,
+
+            message:
+              "Artist account not found.",
+          });
+      }
+
+      // --------------------------------------------------------
+      // IPFS
+      // --------------------------------------------------------
+
+      const ipfsResult =
+        await createArtworkNFTMetadata({
+          artwork,
+          artist,
+        });
+
+      // --------------------------------------------------------
+      // Initial Pending state
+      // --------------------------------------------------------
+
+      artwork.nftCertification.status =
+        "Pending";
+
+      artwork.nftCertification.tokenId =
+        "";
+
+      artwork.nftCertification.transactionHash =
+        "";
+
+      artwork.nftCertification.contractAddress =
+        process.env
+          .NFT_CONTRACT_ADDRESS ||
+        "";
+
+      artwork.nftCertification.blockchain =
+        "Ethereum";
+
+      artwork.nftCertification.network =
+        "Sepolia";
+
+      artwork.nftCertification.chainId =
+        11155111;
+
+      artwork.nftCertification.blockNumber =
+        null;
+
+      artwork.nftCertification.metadataURI =
+        ipfsResult.metadataURI;
+
+      artwork.nftCertification.metadataCID =
+        ipfsResult.metadataCID;
+
+      artwork.nftCertification.imageURI =
+        ipfsResult.imageURI;
+
+      artwork.nftCertification.imageCID =
+        ipfsResult.imageCID;
+
+      artwork.nftCertification.ownerWallet =
+        artistWallet;
+
+      artwork.nftCertification.creatorWallet =
+        artistWallet;
+
+      artwork.nftCertification.explorerUrl =
+        "";
+
+      artwork.nftCertification.requestedAt =
+        new Date();
+
+      artwork.nftCertification.certifiedAt =
+        null;
+
+      artwork.nftCertification.failedAt =
+        null;
+
+      artwork.nftCertification.error =
+        "";
+
+      await artwork.save();
+
+      // --------------------------------------------------------
+      // Sepolia transaction
+      // --------------------------------------------------------
+
+      const nftResult =
+        await certifyArtworkOnChain({
+          artworkId:
+            artwork._id.toString(),
+
+          artistWallet,
+
+          metadataURI:
+            ipfsResult.metadataURI,
+
+          onSubmitted:
+            async ({
+              transactionHash,
+              artistWallet:
+                normalizedWallet,
+            }) => {
+              artwork
+                .nftCertification
+                .transactionHash =
+                transactionHash;
+
+              artwork
+                .nftCertification
+                .ownerWallet =
+                normalizedWallet;
+
+              artwork
+                .nftCertification
+                .creatorWallet =
+                normalizedWallet;
+
+              artwork
+                .nftCertification
+                .explorerUrl =
+                `https://sepolia.etherscan.io/tx/${transactionHash}`;
+
+              await artwork.save();
+            },
+        });
+
+      // --------------------------------------------------------
+      // Certified
+      // --------------------------------------------------------
+
+      artwork.nftCertification.status =
+        "Certified";
+
+      artwork.nftCertification.tokenId =
+        nftResult.tokenId;
+
+      artwork.nftCertification.transactionHash =
+        nftResult.transactionHash;
+
+      artwork.nftCertification.contractAddress =
+        nftResult.contractAddress;
+
+      artwork.nftCertification.blockchain =
+        nftResult.blockchain;
+
+      artwork.nftCertification.network =
+        nftResult.network;
+
+      artwork.nftCertification.chainId =
+        nftResult.chainId;
+
+      artwork.nftCertification.blockNumber =
+        nftResult.blockNumber;
+
+      artwork.nftCertification.metadataURI =
+        nftResult.metadataURI;
+
+      artwork.nftCertification.ownerWallet =
+        nftResult.ownerWallet;
+
+      artwork.nftCertification.creatorWallet =
+        nftResult.creatorWallet;
+
+      artwork.nftCertification.explorerUrl =
+        `https://sepolia.etherscan.io/tx/${nftResult.transactionHash}`;
+
+      artwork.nftCertification.certifiedAt =
+        nftResult.certifiedAt;
+
+      artwork.nftCertification.failedAt =
+        null;
+
+      artwork.nftCertification.error =
+        "";
+
+      await artwork.save();
+
+      return res
+        .status(201)
+        .json({
+          success:
+            true,
+
+          message:
+            "Artwork NFT certification completed successfully on Ethereum Sepolia.",
+
+          certificate:
+            artwork.certificate,
+
+          nftCertification:
+            artwork.nftCertification,
+
+          artwork,
+        });
+    } catch (
+      error
+    ) {
+      console.error(
+        "NFT CERTIFICATION ERROR:",
+        error
+      );
+
+      if (
+        artwork
+      ) {
+        try {
+          artwork
+            .nftCertification
+            .status =
+            "Failed";
+
+          artwork
+            .nftCertification
+            .failedAt =
+            new Date();
+
+          artwork
+            .nftCertification
+            .error =
+            error?.message ||
+            "NFT certification failed.";
+
+          await artwork.save();
+        } catch (
+          saveError
+        ) {
+          console.error(
+            "NFT FAILURE STATUS SAVE ERROR:",
+            saveError
+          );
+        }
+      }
+
+      return res
+        .status(502)
+        .json({
+          success:
+            false,
+
+          message:
+            "Unable to complete NFT certification on Ethereum Sepolia.",
+
+          error:
+            error?.message ||
+            "NFT certification failed.",
+
+          nftCertification:
+            artwork
+              ?.nftCertification ||
+            null,
+        });
+    }
+  }
+);
+
 
 // ============================================================
 // PUBLIC - GET CERTIFICATE
