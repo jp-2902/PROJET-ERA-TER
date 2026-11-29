@@ -956,6 +956,237 @@ function ArtworkDetailsPage() {
                 </div>
               </section>
             )}
+            {/* ==================================================
+                MESSINA GALLERY NFT CERTIFICATE
+            ================================================== */}
+            {artwork.isOriginal && (
+              <section
+                className="
+                  mt-8
+                  p-5
+                  bg-[#F7F5FF]
+                  dark:bg-[#18152E]
+                  border
+                  border-[#DDD7F7]
+                  dark:border-[#7B6FEA]/20
+                "
+              >
+                <div className="flex items-start gap-4">
+                  <div
+                    className="
+                      w-11
+                      h-11
+                      rounded-full
+                      flex
+                      items-center
+                      justify-center
+                      bg-gradient-to-br
+                      from-[#6557E8]
+                      to-[#9E8CFF]
+                      text-white
+                      flex-shrink-0
+                    "
+                  >
+                    <Icon
+                      icon={
+                        artwork.nftCertification?.status === "Certified"
+                          ? "mdi:ethereum"
+                          : artwork.nftCertification?.status === "Pending"
+                            ? "mdi:clock-outline"
+                            : artwork.nftCertification?.status === "Failed"
+                              ? "mdi:alert-circle-outline"
+                              : "mdi:cube-outline"
+                      }
+                      width="23"
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p
+                      className="
+                        text-[9px]
+                        uppercase
+                        tracking-[0.18em]
+                        text-[#6557E8]
+                        dark:text-[#AFA6FF]
+                      "
+                    >
+                      Ethereum Sepolia
+                    </p>
+
+                    <h2 className="mt-1 font-serif text-[21px]">
+                      NFT Certification
+                    </h2>
+
+                    <span
+                      className="
+                        mt-4
+                        inline-flex
+                        px-3
+                        py-1.5
+                        text-[9px]
+                        uppercase
+                        tracking-[0.12em]
+                        font-semibold
+                        bg-[#EEF1F5]
+                        text-[#62788B]
+                        dark:bg-white/10
+                        dark:text-[#B9C9D8]
+                      "
+                    >
+                      {artwork.nftCertification?.status || "Not requested"}
+                    </span>
+
+                    {artwork.nftCertification?.status === "Certified" && (
+                      <>
+                        <p
+                          className="
+                            mt-4
+                            text-[11px]
+                            leading-6
+                            text-[#718296]
+                            dark:text-[#B9D5E7]
+                          "
+                        >
+                          This artwork has been successfully certified
+                          on the Ethereum Sepolia blockchain.
+                        </p>
+
+                        <div
+                          className="
+                            mt-4
+                            grid
+                            grid-cols-1
+                            sm:grid-cols-2
+                            gap-3
+                          "
+                        >
+                          {artwork.nftCertification?.tokenId && (
+                            <div
+                              className="
+                                p-3
+                                bg-white/70
+                                dark:bg-white/5
+                                border
+                                border-[#E3DFF7]
+                                dark:border-white/10
+                              "
+                            >
+                              <p className="text-[8px] uppercase tracking-[0.15em] text-[#718296]">
+                                Token ID
+                              </p>
+
+                              <p className="mt-1 text-sm font-semibold text-[#6557E8] dark:text-[#AFA6FF] break-all">
+                                {artwork.nftCertification.tokenId}
+                              </p>
+                            </div>
+                          )}
+
+                          <div
+                            className="
+                              p-3
+                              bg-white/70
+                              dark:bg-white/5
+                              border
+                              border-[#E3DFF7]
+                              dark:border-white/10
+                            "
+                          >
+                            <p className="text-[8px] uppercase tracking-[0.15em] text-[#718296]">
+                              Network
+                            </p>
+
+                            <p className="mt-1 text-sm font-semibold text-[#6557E8] dark:text-[#AFA6FF]">
+                              {artwork.nftCertification?.blockchain || "Ethereum"}{" "}
+                              {artwork.nftCertification?.network || "Sepolia"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap gap-3">
+                          {artwork.nftCertification?.explorerUrl && (
+                            <a
+                              href={artwork.nftCertification.explorerUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="
+                                min-h-[44px]
+                                px-5
+                                inline-flex
+                                items-center
+                                justify-center
+                                gap-2
+                                bg-[#6557E8]
+                                text-white
+                                text-[9px]
+                                uppercase
+                                tracking-[0.12em]
+                                font-semibold
+                              "
+                            >
+                              <Icon icon="mdi:open-in-new" width="17" />
+                              View on Etherscan
+                            </a>
+                          )}
+
+                          {artwork.nftCertification?.metadataCID && (
+                            <a
+                              href={`https://ipfs.io/ipfs/${artwork.nftCertification.metadataCID}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="
+                                min-h-[44px]
+                                px-5
+                                inline-flex
+                                items-center
+                                justify-center
+                                gap-2
+                                border
+                                border-[#6557E8]
+                                text-[#6557E8]
+                                dark:text-[#AFA6FF]
+                                text-[9px]
+                                uppercase
+                                tracking-[0.12em]
+                                font-semibold
+                              "
+                            >
+                              <Icon icon="mdi:cube-outline" width="17" />
+                              View IPFS Metadata
+                            </a>
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {artwork.nftCertification?.status === "Pending" && (
+                      <p className="mt-4 text-[11px] leading-6 text-[#718296] dark:text-[#B9D5E7]">
+                        NFT certification is pending confirmation on
+                        Ethereum Sepolia.
+                      </p>
+                    )}
+
+                    {artwork.nftCertification?.status === "Failed" && (
+                      <p className="mt-4 text-[11px] leading-6 text-[#B42318] dark:text-[#FFAAA5]">
+                        NFT certification failed.
+                        {artwork.nftCertification?.error
+                          ? ` ${artwork.nftCertification.error}`
+                          : ""}
+                      </p>
+                    )}
+
+                    {(!artwork.nftCertification?.status ||
+                      artwork.nftCertification?.status === "Not requested") && (
+                      <p className="mt-4 text-[11px] leading-6 text-[#718296] dark:text-[#B9D5E7]">
+                        This artwork has not yet been certified as an NFT.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
+
+
 
             {/* ==================================================
                 STORY
