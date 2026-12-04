@@ -179,6 +179,24 @@ const isArtworkCertified = (
     ?.status ===
     "Authenticated";
 
+const isArtworkNFTProtected = (
+  artwork
+) =>
+  artwork?.nftCertification
+    ?.status === "Pending" ||
+  artwork?.nftCertification
+    ?.status === "Certified";
+
+const isArtworkProtected = (
+  artwork
+) =>
+  isArtworkCertified(
+    artwork
+  ) ||
+  isArtworkNFTProtected(
+    artwork
+  );
+
 const parseBoolean = (
   value
 ) =>
@@ -1561,7 +1579,7 @@ router.put(
       // ======================================================
 
       const certified =
-        isArtworkCertified(
+        isArtworkProtected(
           artwork
         );
 
@@ -1606,7 +1624,7 @@ router.put(
               false,
 
             message:
-              "This artwork is certified. Its identity information and image can no longer be modified while the certificate is active.",
+              "This artwork is certified. Its identity information and image cannot be modified.",
           });
       }
 
@@ -1867,7 +1885,7 @@ router.delete(
       }
 
       if (
-        isArtworkCertified(
+        isArtworkProtected(
           artwork
         )
       ) {
@@ -1878,7 +1896,7 @@ router.delete(
               false,
 
             message:
-              "A certified artwork cannot be deleted while its certificate is active.",
+              "A certified artwork cannot be deleted.",
           });
       }
 
