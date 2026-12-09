@@ -14,6 +14,8 @@ import {
 
 import Navbar from "../components/Navbar";
 
+import PublicNftCertification from "../components/PublicNftCertification";
+
 import {
   useAuth,
 } from "../context/AuthContext";
@@ -1254,7 +1256,14 @@ function ArtistProfilePage() {
                             </div>
                           )}
                       </div>
-                    </article>
+                    
+                    <PublicNftCertification
+                      artwork={
+                        artwork
+                      }
+                    />
+
+</article>
                   );
                 }
               )}

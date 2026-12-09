@@ -13,6 +13,8 @@ import {
 
 import Navbar from "../components/Navbar";
 
+import NftCertificationPanel from "../components/NftCertificationPanel";
+
 import {
   useAuth,
 } from "../context/AuthContext";
@@ -1872,6 +1874,26 @@ function ArtistStudioPage() {
                           )}
                         </div>
                       )}
+
+                      <NftCertificationPanel
+                        artwork={
+                          artwork
+                        }
+                        onUpdated={(
+                          updatedArtwork
+                        ) => {
+                          setArtworks(
+                            (current) =>
+                              current.map(
+                                (item) =>
+                                  item._id ===
+                                  updatedArtwork._id
+                                    ? updatedArtwork
+                                    : item
+                              )
+                          );
+                        }}
+                      />
 
                       <div className="mt-5 flex justify-between">
                         <Link
